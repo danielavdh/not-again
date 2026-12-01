@@ -31,7 +31,7 @@ gem "rails-i18n", "~> 8.0"
 # Use Active Model has_secure_password [https://guides.rubyonrails.org/active_model_basics.html#securepassword]
 gem "bcrypt", "~> 3.1.7"
 
-gem "shrine", "~> 3.10"
+gem "shrine", "~> 3.11"
 gem "image_processing", "~> 2.2", require: false
 gem "mini_magick", "~> 5.4"
 gem "fastimage" 
@@ -41,7 +41,7 @@ gem "fastimage"
 # looked loaded in test because selenium-webdriver (test-only) requires "zip"
 # itself as a side effect — development and production never had it.
 gem 'rubyzip', require: "zip"
-gem "aws-sdk-s3", "~> 1.240", require: false
+gem "aws-sdk-s3", "~> 1.245", require: false
 gem 'rack-cors', require: 'rack/cors'
 gem "rack-attack"
 
