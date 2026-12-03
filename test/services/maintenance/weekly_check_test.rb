@@ -14,7 +14,7 @@ class Maintenance::WeeklyCheckTest < ActiveSupport::TestCase
   BUCKET = "test-db-backups"
 
   # A believable nightly dump.
-  def dump(key: "daily/db_backup_2026-08-31_03-00-00.dump", size: 40.megabytes, age: 2.hours)
+  def dump(key: "daily/db_backup_2026-08-31_03-00-00.dump.gpg", size: 40.megabytes, age: 2.hours)
     { key: key, size: size, last_modified: age.ago }
   end
 
@@ -64,11 +64,26 @@ class Maintenance::WeeklyCheckTest < ActiveSupport::TestCase
   # most of the books are not in it.
   test "a dump that suddenly loses most of its bytes is flagged" do
     f = backup_finding([
-      dump(key: "daily/a.dump", size: 40.megabytes, age: 3.days),
-      dump(key: "daily/b.dump", size: 40.megabytes, age: 2.days),
-      dump(key: "daily/c.dump", size:  4.megabytes, age: 2.hours)
+      dump(key: "daily/a.dump.gpg", size: 40.megabytes, age: 3.days),
+      dump(key: "daily/b.dump.gpg", size: 40.megabytes, age: 2.days),
+      dump(key: "daily/c.dump.gpg", size:  4.megabytes, age: 2.hours)
     ])
     assert_not f.ok, "a backup at a tenth of the previous size must be flagged, got: #{f.detail}"
+  end
+
+  test "an unencrypted newest dump is flagged, however healthy it looks" do
+    f = backup_finding([ dump(key: "daily/db_backup_2026-08-31_03-00-00.dump") ])
+    assert_not f.ok, "a plaintext dump must never report OK, got: #{f.detail}"
+    assert_includes f.detail, "NOT encrypted"
+  end
+
+  # The weeks after switching: the plaintext dumps from before are still there.
+  test "older unencrypted dumps beside an encrypted newest one pass" do
+    f = backup_finding([
+      dump(key: "daily/a.dump", age: 2.days),
+      dump(key: "daily/b.dump.gpg", age: 2.hours)
+    ])
+    assert f.ok, "only the newest decides, got: #{f.detail}"
   end
 
   test "an empty bucket is a problem, not a pass" do

@@ -9,6 +9,8 @@
 #   backup_db.sh <container> <db_user> <db_name> <bucket> <aws_profile> [prefix]
 #
 # S3_ENDPOINT overrides the endpoint (defaults to Scaleway Paris).
+# BACKUP_KEY_FILE overrides the encryption key's path (defaults to
+# /root/.<prefix>-backup.key).
 #
 # Example crontab:
 #   0 3 * * * /root/backup_db.sh not-again-db not_again_user not_again_production not-again-db-backups not-again not-again >> /root/backup.log 2>&1
@@ -43,14 +45,23 @@ ENDPOINT="${S3_ENDPOINT:-https://s3.fr-par.scw.cloud}"
 AWS=/usr/local/bin/aws
 S3="s3://$BUCKET_NAME"
 
+# Every dump is encrypted before it leaves the server, with a symmetric key
+# (AES-256) that lives only here and in the operator's safe. The disk the
+# database sits on is encrypted, but pg_dump reads through that, and the bucket
+# is someone else's machine. Symmetric on purpose: it is not one of the
+# public-key schemes that quantum computers threaten. Lose the key and every
+# backup made with it is unreadable — keep the copy.
+KEY_FILE="${BACKUP_KEY_FILE:-/root/.${PREFIX}-backup.key}"
+
 TIMESTAMP=$(date +"%Y-%m-%d_%H-%M-%S")
 BACKUP_FILE="/root/${PREFIX}_backup_$TIMESTAMP.dump"
-FNAME="${PREFIX}_backup_$TIMESTAMP.dump"
+ENCRYPTED_FILE="$BACKUP_FILE.gpg"
+FNAME="${PREFIX}_backup_$TIMESTAMP.dump.gpg"
 
 # The local dump goes even if we abort part way. Without this, a failed run
 # leaves a half-written multi-hundred-megabyte file on the root disk, and the
 # next failure leaves another.
-trap 'rm -f "$BACKUP_FILE"' EXIT
+trap 'rm -f "$BACKUP_FILE" "$ENCRYPTED_FILE"' EXIT
 
 # Not an error: this lets a cron line be scheduled BEFORE the app it backs up
 # exists, so nobody has to remember to add it on deploy day. It starts working by
@@ -58,6 +69,13 @@ trap 'rm -f "$BACKUP_FILE"' EXIT
 if ! docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null | grep -q true; then
   echo "$CONTAINER_NAME is not running — nothing to back up yet, skipping."
   exit 0
+fi
+
+# No key, no backup: an unencrypted upload must never be the quiet fallback.
+# The weekly report notices the missing nights.
+if [ ! -r "$KEY_FILE" ]; then
+  echo "ABORT: no encryption key at $KEY_FILE — nothing dumped, nothing uploaded" >&2
+  exit 1
 fi
 
 echo "Starting backup of $DB_NAME from $CONTAINER_NAME..."
@@ -103,17 +121,29 @@ if [ "$(head -c 5 "$BACKUP_FILE")" != "PGDMP" ]; then
 fi
 echo "Dump looks valid ($(du -h "$BACKUP_FILE" | cut -f1))."
 
+# --compress-algo none: a custom-format dump is already compressed.
+gpg --batch --yes --quiet --symmetric --cipher-algo AES256 --compress-algo none \
+  --passphrase-file "$KEY_FILE" --output "$ENCRYPTED_FILE" "$BACKUP_FILE"
+
+# Decrypt the start again before uploading, so a file this key cannot open
+# never replaces anything.
+if [ "$(gpg --batch --quiet --decrypt --passphrase-file "$KEY_FILE" "$ENCRYPTED_FILE" 2>/dev/null | head -c 5)" != "PGDMP" ]; then
+  echo "ABORT: encrypted dump does not decrypt back to a pg_dump archive — nothing uploaded" >&2
+  exit 1
+fi
+echo "Encrypted."
+
 echo "Uploading daily copy..."
-$AWS s3 cp --profile "$AWS_PROFILE_NAME" "$BACKUP_FILE" "$S3/daily/$FNAME" --endpoint-url "$ENDPOINT"
+$AWS s3 cp --profile "$AWS_PROFILE_NAME" "$ENCRYPTED_FILE" "$S3/daily/$FNAME" --endpoint-url "$ENDPOINT"
 
 if [ "$(date +%u)" = "7" ]; then
   echo "Sunday — uploading weekly copy..."
-  $AWS s3 cp --profile "$AWS_PROFILE_NAME" "$BACKUP_FILE" "$S3/weekly/$FNAME" --endpoint-url "$ENDPOINT"
+  $AWS s3 cp --profile "$AWS_PROFILE_NAME" "$ENCRYPTED_FILE" "$S3/weekly/$FNAME" --endpoint-url "$ENDPOINT"
 fi
 
 if [ "$(date +%d)" = "01" ]; then
   echo "First of the month — uploading monthly copy..."
-  $AWS s3 cp --profile "$AWS_PROFILE_NAME" "$BACKUP_FILE" "$S3/monthly/$FNAME" --endpoint-url "$ENDPOINT"
+  $AWS s3 cp --profile "$AWS_PROFILE_NAME" "$ENCRYPTED_FILE" "$S3/monthly/$FNAME" --endpoint-url "$ENDPOINT"
 fi
 
 # Kept 10 years, spanning the longest statutory retention period, so that losing
@@ -128,7 +158,7 @@ fi
 # what makes the position defensible without it.
 if [ "$(date +%m-%d)" = "01-01" ]; then
   echo "First of January — uploading yearly copy..."
-  $AWS s3 cp --profile "$AWS_PROFILE_NAME" "$BACKUP_FILE" "$S3/yearly/$FNAME" --endpoint-url "$ENDPOINT"
+  $AWS s3 cp --profile "$AWS_PROFILE_NAME" "$ENCRYPTED_FILE" "$S3/yearly/$FNAME" --endpoint-url "$ENDPOINT"
 fi
 
 echo "Backup complete: $FNAME"

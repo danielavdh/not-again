@@ -103,6 +103,7 @@ The line reads *"newest is X, down from Y — dump may be incomplete"*. Work thr
 
 ```
 aws s3 cp --profile <profile> s3://<bucket>/daily/<file> . --endpoint-url <endpoint>
+gpg --batch --decrypt --passphrase-file <your copy of the key> <file> > <file>.dump
 pg_restore -l <file> | grep "TABLE DATA" | wc -l      # how many tables carry data
 pg_restore -l <file> | grep "TABLE DATA"              # and which
 ```
@@ -136,6 +137,8 @@ diff <(ssh root@<your server> cat /root/backup_db.sh) lib/scripts/backup_db.sh
 Nothing means it is current. Anything means the server is running an older backup policy than the one you just read — and the failure is silent, because an out-of-date script still produces backups every night.
 
 **The dump is verified before upload** — non-empty, and beginning with the five bytes `PGDMP` that mark a custom-format archive. `pg_dump` can exit 0 having written nothing useful, and an empty file uploaded over a good one is how a backup system reports success for months and then has nothing.
+
+**The dump is encrypted before upload** — gpg, AES-256, with the key in `/root/.<prefix>-backup.key`, then decrypted once more to prove the key opens it. No key, no upload: the script stops rather than send plaintext, and the weekly report flags a newest backup that is not encrypted. Without the key no backup can be restored, so its copy off the server matters as much as the master key.
 
 **Pruning is a lifecycle rule on the bucket**, not the script's job: 30 days for `daily/`, 90 for `weekly/`, 365 for `monthly/`, 3653 for `yearly/`.
 
@@ -199,19 +202,22 @@ The app never reads the destination bucket, so the mirror is watched from the ot
 eval "$(bin/rails runner 'puts "export AWS_ACCESS_KEY_ID=#{ObjectStorage::ACCESS_KEY}"; puts "export AWS_SECRET_ACCESS_KEY=#{ObjectStorage::SECRET_KEY}"; puts "export BUCKET=#{ObjectStorage::BACKUP_BUCKET}"; puts "export ENDPOINT=#{ObjectStorage::ENDPOINT}"')"
 aws s3 ls "s3://$BUCKET/daily/" --endpoint-url "$ENDPOINT"   # find the newest
 aws s3 cp "s3://$BUCKET/daily/<newest-file>" . --endpoint-url "$ENDPOINT"
+gpg --batch --decrypt --passphrase-file <your copy of the key> <newest-file> > drill.dump
 ```
+
+Decrypting with the copy from your safe, not the server's, is part of the drill: it proves the copy is right.
 
 **2. Restore it into a scratch database** and check that it opens, that the figures match production, and that a receipt resolves. Half an hour, and it is the only evidence any of the above works — a verified dump proves the file is well-formed, never that it can be brought back.
 
 ```bash
 createdb restore_drill
-pg_restore --no-owner --no-acl --exit-on-error -d restore_drill <newest-file>
+pg_restore --no-owner --no-acl --exit-on-error -d restore_drill drill.dump
 psql -d restore_drill -c "select currency, entry_type, count(*), sum(amount) from postings group by 1, 2 order by 1, 2"
 ```
 
 Run the same query on production and compare — anything posted since the backup's timestamp is the only acceptable difference. Then take one receipt's key from the restored copy (`select scan_data::jsonb->>'id' from receipts limit 1`) and `aws s3api head-object` it in the receipts bucket.
 
-**3. Throw it away** — `dropdb restore_drill` and delete the dump. It is a full copy of the books on a laptop.
+**3. Throw it away** — `dropdb restore_drill` and delete both files. It is a full copy of the books on a laptop.
 
 Last run: 2026-09-22, backup of 03:05 that night — every count and every per-currency sum identical to production, receipt 58 resolved.
 

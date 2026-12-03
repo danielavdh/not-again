@@ -6,6 +6,13 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Database backups are encrypted** (AES-256) before they leave the server.
+  `backup_db.sh` now needs a key file and uploads nothing without one; the
+  weekly report flags a backup that is not encrypted. Upgrading: create the key
+  (`docs/self-hosting.md`, Backups) before copying the new script to the server.
+
 ## [1.0.0] — 2026-11-26
 
 The first release. It has been keeping real books in production since September

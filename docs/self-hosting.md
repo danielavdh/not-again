@@ -67,7 +67,7 @@ When you come back, you have (and must have):
 - the storage region, endpoint and bucket ==> credentials
 - SMTP server, port, login and key ==> credentials
 - the CDN hostname, if you made one ==> deploy.yml — ASSET_HOST
-- the LUKS passphrase and the rails master.key ==> on a safe piece of paper
+- the LUKS passphrase, the rails master.key and the backup key ==> on a safe piece of paper
 
 ## Configuration (steps 2 and 3)
 
@@ -219,7 +219,7 @@ It asks for a username and password. Then open your domain and sign in; you will
 
 ## Backups (step 7)
 
-Nothing backs the database up on its own. `lib/scripts/backup_db.sh` is provided for it, and it needs three things set up first.
+Nothing backs the database up on its own. `lib/scripts/backup_db.sh` is provided for it, and it needs four things set up first.
 
 **1. The bucket, with its lifecycle rules.** Both done during
 [provider setup](provider-setup.md) — the third bucket, and a rule per prefix so old dumps
@@ -243,6 +243,15 @@ scp lib/scripts/backup_db.sh root@<your server>:/root/
 ssh root@<your server> chmod +x /root/backup_db.sh
 ```
 
+**4. The encryption key.** Every dump is encrypted before upload, and the script refuses to run without its key. Make it on the server — `<prefix>` is the sixth argument below, or the database name if you leave that out:
+
+```bash
+ssh root@<your server> 'umask 077; openssl rand -base64 48 > /root/.<prefix>-backup.key'
+ssh root@<your server> cat /root/.<prefix>-backup.key
+```
+
+Keep what the second line prints with your master key. Without it, no backup can be restored.
+
 **Run it once by hand before trusting it.** Back on the server:
 
 ```bash
@@ -261,7 +270,7 @@ Those arguments, and where each comes from:
 | your profile | the name you chose in step 2 |
 | a name for the files | optional sixth argument; defaults to the database name. Only worth setting when one server backs up two apps, so `js22_backup_…` and `not-again_backup_…` are tellable apart in the bucket |
 
-It should print that it dumped, checked and uploaded. Look in the bucket and see the file. If it is not there, fix it now rather than discovering it in six months.
+It should print that it dumped, checked, encrypted and uploaded. Look in the bucket and see the file. If it is not there, fix it now rather than discovering it in six months.
 
 **Then schedule it**, still on the server. `cron` is Linux's built-in scheduler:
 

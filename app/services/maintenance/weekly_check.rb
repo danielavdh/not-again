@@ -55,6 +55,10 @@ module Maintenance
     # rather than a small backup.
     MIN_PLAUSIBLE_BACKUP = 10.kilobytes
 
+    # backup_db.sh encrypts every dump and names it so. A newest backup without
+    # it means an old copy of the script is running on the server.
+    ENCRYPTED_SUFFIX = ".gpg"
+
     # A month the nightly FillRateGapsJob has had this long to fill and still
     # has not. Anything more recent is ordinary: GapFinder reports the current
     # month as missing on purpose — always for a daily source, which is still
@@ -127,6 +131,9 @@ module Maintenance
       # it converts an unknown into a false assurance.
       if newest.size < MIN_PLAUSIBLE_BACKUP
         return bad("Backups", "newest is only #{ActiveSupport::NumberHelper.number_to_human_size(newest.size)} (#{newest.key}) — not a usable dump")
+      end
+      unless newest.key.end_with?(ENCRYPTED_SUFFIX)
+        return bad("Backups", "newest is NOT encrypted (#{newest.key}) — the server runs an old backup_db.sh")
       end
       age    = Time.current - newest.last_modified
       size   = ActiveSupport::NumberHelper.number_to_human_size(newest.size)
