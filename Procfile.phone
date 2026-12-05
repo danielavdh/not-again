@@ -1,0 +1,5 @@
+# Launched by bin/phone: binds to 0.0.0.0 for LAN/phone access.
+# Safari Web Inspector = plug the phone in via USB. Full how-to in bin/phone.
+web: BIND=0.0.0.0 bin/rails server -b 0.0.0.0
+css: sass --watch app/assets/stylesheets:app/assets/builds --no-source-map --load-path=app/assets/stylesheets --poll
+jobs: bin/jobs

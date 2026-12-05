@@ -233,12 +233,12 @@ class ReceiptTest < ActiveSupport::TestCase
     assert_not @linked.pdf?
   end
 
-  # ==================== compress_scan_if_oversized ====================
+  # ==================== compress_or_convert_scan ====================
 
   test "skips compression when scan is in store storage (not a fresh upload)" do
     compress_called = false
     ReceiptUploader.stub(:compress_image, ->(_) { compress_called = true }) do
-      @linked.send(:compress_scan_if_oversized)
+      @linked.send(:compress_or_convert_scan)
     end
     refute compress_called
   end
@@ -247,7 +247,7 @@ class ReceiptTest < ActiveSupport::TestCase
     receipt = receipt_with_cached_scan(size: 1 * 1024 * 1024, mime_type: "image/jpeg")
     compress_called = false
     ReceiptUploader.stub(:compress_image, ->(_) { compress_called = true }) do
-      receipt.send(:compress_scan_if_oversized)
+      receipt.send(:compress_or_convert_scan)
     end
     refute compress_called
   end
@@ -261,7 +261,7 @@ class ReceiptTest < ActiveSupport::TestCase
     receipt.scan.stub(:download, mock_download) do
       ReceiptUploader.stub(:compress_image, ->(io) { compress_called = true; compressed }) do
         receipt.scan_attacher.stub(:assign, nil) do
-          receipt.send(:compress_scan_if_oversized)
+          receipt.send(:compress_or_convert_scan)
         end
       end
     end
@@ -270,6 +270,37 @@ class ReceiptTest < ActiveSupport::TestCase
   ensure
     compressed&.close rescue nil
     mock_download&.close rescue nil
+  end
+
+  test "calls compress_image for a cached HEIC photo under TARGET_SIZE" do
+    receipt = receipt_with_cached_scan(size: 100 * 1024, mime_type: "image/heic")
+    compressed = Tempfile.new(["compressed", ".jpg"])
+    mock_download = Tempfile.new(["dl", ".heic"])
+    compress_called = false
+
+    receipt.scan.stub(:download, mock_download) do
+      ReceiptUploader.stub(:compress_image, ->(io) { compress_called = true; compressed }) do
+        receipt.scan_attacher.stub(:assign, nil) do
+          receipt.send(:compress_or_convert_scan)
+        end
+      end
+    end
+
+    assert compress_called
+  ensure
+    compressed&.close rescue nil
+    mock_download&.close rescue nil
+  end
+
+  # Only Safari shows HEIC; a receipt link sent to an accountant must open anywhere.
+  test "a small HEIC photo is stored as a JPG" do
+    receipt = Receipt.new(title: "photo", receipt_date: Date.current, entity_id: entities(:family_biz).id)
+    receipt.scan = File.open(file_fixture("photo.heic"), "rb")
+    receipt.save!
+
+    assert_operator file_fixture("photo.heic").size, :<, ReceiptUploader::TARGET_SIZE
+    assert_equal "image/jpeg", receipt.scan.mime_type
+    assert_equal "JPEG", MiniMagick::Image.read(receipt.scan.read).type
   end
 
   test "calls compress_pdf for cached PDF file over TARGET_SIZE" do
@@ -281,7 +312,7 @@ class ReceiptTest < ActiveSupport::TestCase
     receipt.scan.stub(:download, mock_download) do
       ReceiptUploader.stub(:compress_pdf, ->(io) { compress_called = true; compressed }) do
         receipt.scan_attacher.stub(:assign, nil) do
-          receipt.send(:compress_scan_if_oversized)
+          receipt.send(:compress_or_convert_scan)
         end
       end
     end
@@ -300,7 +331,7 @@ class ReceiptTest < ActiveSupport::TestCase
     receipt.scan.stub(:download, mock_download) do
       ReceiptUploader.stub(:compress_image, ->(_) { nil }) do
         receipt.scan_attacher.stub(:assign, ->(_) { assign_called = true }) do
-          receipt.send(:compress_scan_if_oversized)
+          receipt.send(:compress_or_convert_scan)
         end
       end
     end
@@ -316,7 +347,7 @@ class ReceiptTest < ActiveSupport::TestCase
 
     receipt.scan.stub(:download, mock_download) do
       ReceiptUploader.stub(:compress_image, ->(_) { raise "boom" }) do
-        assert_nothing_raised { receipt.send(:compress_scan_if_oversized) }
+        assert_nothing_raised { receipt.send(:compress_or_convert_scan) }
       end
     end
   ensure

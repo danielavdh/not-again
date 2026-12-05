@@ -9,6 +9,9 @@ class ReceiptUploader < Shrine
   ALLOWED_EXTENSIONS = %w[jpg jpeg png heic heif pdf].freeze
   MAX_SIZE    = 20 * 1024 * 1024 # 20 MB — hard rejection limit
   TARGET_SIZE =  2 * 1024 * 1024 #  2 MB — files above this are compressed before storage
+  # Always stored as JPG, whatever their size: only Safari shows them, and an
+  # accountant opens a receipt link on any browser.
+  CONVERTED_TYPES = %w[image/heic image/heif].freeze
 
   plugin :derivatives, create_on_promote: true
   plugin :store_dimensions

@@ -12,6 +12,8 @@ All notable changes to this project are listed here. The format follows
   `backup_db.sh` now needs a key file and uploads nothing without one; the
   weekly report flags a backup that is not encrypted. Upgrading: create the key
   (`docs/self-hosting.md`, Backups) before copying the new script to the server.
+- **HEIC receipt photos are always stored as JPG**, not only above 2 MB, so a
+  receipt link opens in every browser, not just Safari.
 
 ## [1.0.0] — 2026-11-26
 

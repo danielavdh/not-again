@@ -219,7 +219,7 @@ Run the same query on production and compare — anything posted since the backu
 
 **3. Throw it away** — `dropdb restore_drill` and delete both files. It is a full copy of the books on a laptop.
 
-Last run: 2026-09-22, backup of 03:05 that night — every count and every per-currency sum identical to production, receipt 58 resolved.
+Last run: 2026-12-04, the first encrypted backup (03:05 that night), decrypted with the safe's copy of the key — every count and every per-currency sum identical to production, the newest receipt resolved.
 
 ### Server
 

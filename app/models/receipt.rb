@@ -17,7 +17,7 @@ class Receipt < ApplicationRecord
              optional: true
 
   before_validation :set_defaults_from_context, if: :new_record?
-  before_save :compress_scan_if_oversized
+  before_save :compress_or_convert_scan
   validates :title, presence: true, length: { maximum: 100 }
   validates :receipt_date, presence: true
   validates :scan, presence: true, on: :create
@@ -96,11 +96,12 @@ class Receipt < ApplicationRecord
     posting_id.present? || (posting.present? && posting.new_record?)
   end
 
-  def compress_scan_if_oversized
+  def compress_or_convert_scan
     return unless scan_attacher.cached? && scan
-    return if scan.size.to_i <= ReceiptUploader::TARGET_SIZE
 
-    mime       = scan.mime_type
+    mime = scan.mime_type
+    return if scan.size.to_i <= ReceiptUploader::TARGET_SIZE && ReceiptUploader::CONVERTED_TYPES.exclude?(mime)
+
     downloaded = scan.download
     compressed = nil
 

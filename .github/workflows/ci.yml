@@ -112,8 +112,9 @@ jobs:
       # ReceiptUploader.compress_image rescues the failure and returns nil — so
       # without it the tests fail quietly rather than saying what is missing.
       # ghostscript: compress_pdf runs `gs`. Same shape, same silence.
+      # libheif-plugin-libde265: decodes HEIC; only a recommended package here.
       - name: Install packages
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y google-chrome-stable curl libjemalloc2 postgresql-client imagemagick ghostscript
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y google-chrome-stable curl libjemalloc2 postgresql-client imagemagick ghostscript libheif-plugin-libde265
 
       # The runner image ships its own chromedriver, pinned to the Chrome that
       # image was built with. `google-chrome-stable` above installs whatever is

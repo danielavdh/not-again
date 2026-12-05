@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+
+# Like bin/dev, but binds the server to all interfaces (0.0.0.0) so you can open
+# the app on your phone/iPad over the LAN. Replaces the old `rake dev:server2`.
+# Binding to 0.0.0.0 avoids hardcoding the Mac's IP (survives DHCP changes).
+#
+# JUST VIEWING on the phone:  no cable — same Wi-Fi, open the URL printed below.
+#
+# DEBUGGING with Safari Web Inspector (this is what "plug in" is for):
+#   1. Plug the phone into the Mac via USB.
+#   2. On the phone:  Settings > Safari > Advanced > Web Inspector = On.
+#   3. On the Mac:    Safari > Develop menu > [your device] > pick the page.
+# Backup way to find the Mac's IP:  ifconfig | grep "inet " | grep -v 127.0.0.1
+
+if ! gem list foreman -i --silent; then
+  echo "Installing foreman..."
+  gem install foreman
+fi
+
+IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null)
+if [ -n "$IP" ]; then
+  echo "On your phone (same Wi-Fi), open:  http://$IP:3000"
+fi
+
+exec foreman start -f Procfile.phone -p 3000
