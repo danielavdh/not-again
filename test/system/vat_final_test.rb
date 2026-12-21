@@ -104,6 +104,7 @@ class VatFinalTest < ApplicationSystemTestCase
     mark_final
 
     click_link "Reopen"
+    assert_text "No, not submitted yet: reopen"
     click_button "No, not submitted yet: reopen"
 
     assert_text "open again"
