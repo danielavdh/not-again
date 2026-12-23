@@ -160,7 +160,11 @@ Any S3-compatible provider works — the script takes endpoint, profile and buck
 2. **Enable versioning** — cheap, and turns a delete into a recoverable marker rather than the object actually vanishing.
 3. **Enable Object Lock at bucket creation** — it cannot be added later, only at creation, so this is the one moment to decide. Leave the **bucket-wide default retention disabled**: a blanket default would block the lifecycle rule below from ever actually deleting `daily/`. Locking stays per-object, applied only to the long-lived uploads (`yearly/`, the tax bucket, `archives/`) — not yet wired into the script <!-- TODO: wire Object Lock retention into mirror_to_second_provider.sh -->, see its own header comment.
 4. Create an Object Storage user for S3 credentials; save the Access Key and Secret Key immediately, they are typically shown once.
-5. A lifecycle rule on the destination bucket, scoped to prefix `daily/`, expiring current versions after 75 days, cleaning up incomplete multipart uploads after 7 days. Leave `yearly/`, the tax bucket, and `archives/` unexpired.
+5. Lifecycle rules on the destination bucket:
+   - `daily/`: expire current versions after 75 days; clean up incomplete multipart uploads after 7 days. This must be LONGER than the source's own `daily/` expiry (30 days in `backup_db.sh`'s setup), or the mirror pushes back files the destination has just expired.
+   - `yearly/`: expire after 3653 days, the same ten years as the source.
+   - The whole bucket: delete noncurrent versions after 30 days, and remove expired delete markers. With versioning on, "expire" and `aws s3 rm` only hide an object behind a delete marker; without this rule nothing is ever really deleted. The 30 days are the window for getting back something deleted by mistake.
+   - Leave the tax bucket and `archives/` unexpired.
 6. Add the destination profile: `aws configure --profile ovh` (region `sbg`), same as the primary already is. Verify with `aws s3 ls --profile ovh --endpoint-url https://s3.sbg.io.cloud.ovh.net/` — empty output with no error means it works.
 
 ⚠️ **These credentials do not go into `credentials.yml.enc`.** The Rails app never touches this bucket — only this standalone script does, via its own AWS CLI profile on whichever machine runs it.
@@ -186,6 +190,8 @@ Database backups mirror `daily/` and `yearly/` only — once a year closes, its 
 The app never reads the destination bucket, so the mirror is watched from the other side: with `MIRROR_STATUS_BUCKET` set, each successful run writes a one-line heartbeat to `mirror-status/<bucket>-<prefix>.txt` in **its own source provider's** bucket, using the credentials it already has. The weekly check reads those. Leave the variable unset and nothing is written and nothing is watched.
 
 **Wired on this install 2026-09-23**: script at `/root/mirror_to_second_provider.sh`, the four lines above in root's crontab at 04:15–04:30 UTC (the backups run at 03:00/03:05), logging to `/root/mirror.log`, with `MIRROR_STATUS_BUCKET=not-again-db-backups` set in the crontab. The source profile is named `not-again`, not `scaleway` — the profile name is whatever the machine calls it. First run mirrored the four `daily/` dumps; `yearly/`, the tax bucket and `archives/` were still empty at the source and so mirrored nothing.
+
+**Fixed 2026-12-22/23:** the pull into staging had no `--delete`, so every dump since September stayed in staging and was pushed back each night after OVH expired it; and OVH's `daily/` rule only hid objects behind delete markers. The pull now has `--delete`, the four rules in step 5 are set, and every plaintext `.dump` version (from before backups were encrypted) was permanently deleted from OVH.
 
 **Not yet done:**
 

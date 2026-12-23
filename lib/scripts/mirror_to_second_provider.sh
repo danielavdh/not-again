@@ -27,10 +27,13 @@
 # once. rclone can talk remote-to-remote directly, but that is a second tool
 # this app does not otherwise depend on; two aws calls costs nothing new.
 #
-# The staging directory is REUSED across runs, not a fresh mktemp each time —
-# source prefixes here (daily/ backups especially) only ever grow, never
-# shrink, so a throwaway directory would re-download the entire history every
-# single run instead of just the one new file since last time.
+# The staging directory is REUSED across runs, not a fresh mktemp each time,
+# so each run downloads only what is new. The pull passes --delete: staging
+# must match the source exactly, or a file the source's lifecycle rule has
+# expired stays in staging and is pushed back after the destination's rule
+# has expired it too. The push never passes --delete, so the destination keeps
+# what the source deletes, until its own rule expires it. That only works if
+# the destination's expiry is LONGER than the source's.
 #
 #   mirror_to_second_provider.sh <src_bucket> <src_profile> <src_endpoint> \
 #                                <dst_bucket> <dst_profile> <dst_endpoint> \
@@ -48,10 +51,9 @@
 #   25 4 * * * ... not-again-tax        ... not-again-mirror ... (no prefix — mirror it whole)
 #   30 4 * * * ... not-again-shrine     ... not-again-mirror ... archives/
 #
-# A lifecycle rule on the destination bucket (expiration only, see
-# docs/maintenance.md) should prune the mirrored daily/ prefix after ~75 days;
-# this script never passes --delete, so pruning is the lifecycle rule's job,
-# never this one's.
+# Lifecycle rules on the destination bucket (see docs/maintenance.md) prune
+# what is mirrored: daily/ after 75 days (the source keeps 30), yearly/ after
+# ten years. Pruning the destination is the rules' job, never this script's.
 #
 # ⚠️ Object Lock retention (Governance mode, on the long-lived uploads —
 # yearly/, the tax bucket, archives/ — never daily/) is NOT wired in here yet.
@@ -80,7 +82,7 @@ SRC="s3://${SRC_BUCKET}/${PREFIX}"
 DST="s3://${DST_BUCKET}/${PREFIX}"
 
 echo "Pulling $SRC -> $STAGING ..."
-$AWS s3 sync --profile "$SRC_PROFILE" --endpoint-url "$SRC_ENDPOINT" "$SRC" "$STAGING"
+$AWS s3 sync --delete --profile "$SRC_PROFILE" --endpoint-url "$SRC_ENDPOINT" "$SRC" "$STAGING"
 
 echo "Pushing $STAGING -> $DST ..."
 $AWS s3 sync --profile "$DST_PROFILE" --endpoint-url "$DST_ENDPOINT" "$STAGING" "$DST"

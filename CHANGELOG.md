@@ -14,6 +14,10 @@ All notable changes to this project are listed here. The format follows
   (`docs/self-hosting.md`, Backups) before copying the new script to the server.
 - **HEIC receipt photos are always stored as JPG**, not only above 2 MB, so a
   receipt link opens in every browser, not just Safari.
+- **The second-provider mirror no longer re-uploads expired backups.**
+  Upgrading: copy `lib/scripts/mirror_to_second_provider.sh` to the server again,
+  and set the destination's lifecycle rules as `docs/maintenance.md` now lists
+  them. With versioning on, the old single rule never really deleted anything.
 - **Ruby 3.4.13** (security release: Regexp and string case-conversion fixes).
   Upgrading: install Ruby 3.4.13 before `bundle install`; the Docker image
   picks it up on rebuild.
