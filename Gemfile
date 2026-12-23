@@ -21,7 +21,7 @@ gem "importmap-rails"
 # is now one initializer line + one app-strings file, nothing downloaded. The
 # number-format picker (NumberFormat) also reads its per-locale currency
 # formats from here.
-gem "rails-i18n", "~> 8.0"
+gem "rails-i18n", "~> 8.1"
 # Build JSON APIs with ease [https://github.com/rails/jbuilder]
 #gem "jbuilder"
 
@@ -31,8 +31,8 @@ gem "rails-i18n", "~> 8.0"
 # Use Active Model has_secure_password [https://guides.rubyonrails.org/active_model_basics.html#securepassword]
 gem "bcrypt", "~> 3.1.7"
 
-gem "shrine", "~> 3.10"
-gem "image_processing", "~> 2.2", require: false
+gem "shrine", "~> 3.12"
+gem "image_processing", "~> 2.3", require: false
 gem "mini_magick", "~> 5.4"
 gem "fastimage" 
 # ⚠️ require: "zip", not the default guess — the gem is named rubyzip but its
@@ -41,7 +41,7 @@ gem "fastimage"
 # looked loaded in test because selenium-webdriver (test-only) requires "zip"
 # itself as a side effect — development and production never had it.
 gem 'rubyzip', require: "zip"
-gem "aws-sdk-s3", "~> 1.240", require: false
+gem "aws-sdk-s3", "~> 1.248", require: false
 gem 'rack-cors', require: 'rack/cors'
 gem "rack-attack"
 
